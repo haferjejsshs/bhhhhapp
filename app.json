@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "BhhhhApp",
+    "slug": "bhhhhapp",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.jaafar.bhhhhapp"
+    }
+  }
+}
