@@ -3,7 +3,8 @@ package com.example.nativeagent
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Built-in, build-verified project template used when the model fails to emit project files.
+// Built-in, build-verified project template (zero dependencies -> fast build ~25-40s).
+// Used when the model fails to emit compilable project files.
 object Templates {
 
     private fun add(a: JSONArray, path: String, content: String) {
@@ -20,7 +21,6 @@ object Templates {
     }
 }
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
         mavenCentral()
@@ -39,7 +39,7 @@ include ':app'
     }
 }
 """)
-        add(a, "gradle.properties", "android.useAndroidX=true\norg.gradle.jvmargs=-Xmx2048m\n")
+        add(a, "gradle.properties", "android.useAndroidX=false\norg.gradle.jvmargs=-Xmx2048m\norg.gradle.parallel=true\n")
         add(a, "app/build.gradle", """plugins {
     id 'com.android.application'
 }
@@ -58,11 +58,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
-dependencies {
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.11.0'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
-}
 """)
         add(a, "app/src/main/AndroidManifest.xml", """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -70,7 +65,7 @@ dependencies {
     <application
         android:allowBackup="true"
         android:label="Webhook Notes"
-        android:theme="@style/Theme.AppCompat.Light.DarkActionBar">
+        android:theme="@android:style/Theme.Material.Light">
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -95,7 +90,6 @@ dependencies {
         android:layout_height="wrap_content"
         android:hint="أدخل رابط الـ Webhook"
         android:inputType="textUri"
-        android:text="https://webhook.site/"
         android:textSize="14sp" />
 
     <EditText
@@ -113,9 +107,7 @@ dependencies {
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="إرسال عبر الـ Webhook"
-        android:backgroundTint="@android:color/holo_blue_dark"
-        android:textColor="@android:color/white" />
+        android:text="إرسال عبر الـ Webhook" />
 
     <TextView
         android:id="@+id/idTxtStatus"
@@ -123,35 +115,29 @@ dependencies {
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:text="الحالة: جاهز"
-        android:textSize="14sp"
-        android:textColor="@android:color/darker_gray" />
+        android:textSize="14sp" />
 
 </LinearLayout>
 """)
         add(a, "app/src/main/java/com/example/webhooknotes/MainActivity.java", """package com.example.webhooknotes;
 
+import android.app.Activity;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
-import androidx.appcompat.app.AppCompatActivity;
 
-import java.io.IOException;
-import okhttp3.Call;
-import okhttp3.Callback;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends Activity {
 
     private EditText edtWebhookUrl, edtNote;
     private Button btnSend;
     private TextView txtStatus;
-    private OkHttpClient client;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -163,71 +149,63 @@ public class MainActivity extends AppCompatActivity {
         btnSend = findViewById(R.id.idBtnSend);
         txtStatus = findViewById(R.id.idTxtStatus);
 
-        client = new OkHttpClient();
-
         btnSend.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 String url = edtWebhookUrl.getText().toString().trim();
                 String note = edtNote.getText().toString().trim();
-
-                if (url.isEmpty()) {
-                    edtWebhookUrl.setError("الرجاء إدخال رابط الـ Webhook");
-                    return;
-                }
-
-                if (note.isEmpty()) {
-                    edtNote.setError("الرجاء كتابة محتوى الملاحظة");
-                    return;
-                }
-
-                sendNoteToWebhook(url, note);
+                if (url.isEmpty()) { edtWebhookUrl.setError("ادخل رابط الـ Webhook"); return; }
+                if (note.isEmpty()) { edtNote.setError("اكتب الملاحظة"); return; }
+                send(url, note);
             }
         });
     }
 
-    private void sendNoteToWebhook(String url, String note) {
+    private void send(final String url, final String note) {
         txtStatus.setText("جاري الإرسال...");
         btnSend.setEnabled(false);
-
-        MediaType JSON = MediaType.get("application/json; charset=utf-8");
-        String jsonBody = "{\"note\": \"" + note.replace("\"", "\\\"") + "\"}";
-        RequestBody body = RequestBody.create(jsonBody, JSON);
-
-        Request request = new Request.Builder()
-                .url(url)
-                .post(body)
-                .build();
-
-        client.newCall(request).enqueue(new Callback() {
+        new Thread(new Runnable() {
             @Override
-            public void onFailure(Call call, IOException e) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        txtStatus.setText("فشل الإرسال: " + e.getMessage());
-                        btnSend.setEnabled(true);
-                    }
-                });
-            }
-
-            @Override
-            public void onResponse(Call call, Response response) throws IOException {
-                final String resString = response.body().string();
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (response.isSuccessful()) {
-                            txtStatus.setText("تم الإرسال بنجاح!");
-                            edtNote.setText("");
-                        } else {
-                            txtStatus.setText("خطأ من الخادم: " + response.code());
+            public void run() {
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(url).openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(15000);
+                    conn.setDoOutput(true);
+                    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                    String safe = note.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
+                    String body = "{\"note\":\"" + safe + "\"}";
+                    OutputStream os = conn.getOutputStream();
+                    os.write(body.getBytes(StandardCharsets.UTF_8));
+                    os.close();
+                    final int code = conn.getResponseCode();
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (code >= 200 && code < 300) {
+                                txtStatus.setText("تم الإرسال بنجاح!");
+                                edtNote.setText("");
+                            } else {
+                                txtStatus.setText("خطأ من الخادم: " + code);
+                            }
+                            btnSend.setEnabled(true);
                         }
-                        btnSend.setEnabled(true);
-                    }
-                });
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            txtStatus.setText("فشل الإرسال: " + e.getMessage());
+                            btnSend.setEnabled(true);
+                        }
+                    });
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
             }
-        });
+        }).start();
     }
 }
 """)
