@@ -2,10 +2,10 @@ plugins {
  id 'com.android.application'
 }
 android {
- namespace 'com.example.mateo'
+ namespace 'com.example.gary'
  compileSdk 34
  defaultConfig {
-  applicationId "com.example.mateo"
+  applicationId "com.example.gary"
   minSdk 24
   targetSdk 34
   versionCode 1
