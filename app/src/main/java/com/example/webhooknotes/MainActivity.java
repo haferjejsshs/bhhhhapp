@@ -89,7 +89,7 @@ public class MainActivity extends AppCompatActivity {
 
                     runOnUiThread(new Runnable() {
                         @Override
-                        public/run void run() {
+                        public void run() {
                             btnSend.setEnabled(true);
                             if (responseCode >= 200 && responseCode < 300) {
                                 tvStatus.setText("تم إرسال الملاحظة بنجاح! (Code: " + responseCode + ")");
