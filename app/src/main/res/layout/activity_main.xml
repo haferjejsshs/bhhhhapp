@@ -6,7 +6,7 @@
     android:padding="16dp">
 
     <EditText
-        android:id="idEdtWebhookUrl"
+        android:id="@+id/idEdtWebhookUrl"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="أدخل رابط الـ Webhook"
@@ -15,7 +15,7 @@
         android:textSize="14sp" />
 
     <EditText
-        android:id="idEdtNote"
+        android:id="@+id/idEdtNote"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
@@ -25,7 +25,7 @@
         android:textSize="16sp" />
 
     <Button
-        android:id="idBtnSend"
+        android:id="@+id/idBtnSend"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
@@ -34,7 +34,7 @@
         android:textColor="@android:color/white" />
 
     <TextView
-        android:id="idTxtStatus"
+        android:id="@+id/idTxtStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
