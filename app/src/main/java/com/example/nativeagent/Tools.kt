@@ -219,7 +219,9 @@ object Tools {
                     if (fn.trim().isNotEmpty() && ct.isNotEmpty() && r.startsWith("تم حفظ")) Prefs.addProjectFile(ctx, fn.trim().trimStart('/'), ct)
                     r
                 }
-                "github_build_apk" -> CloudBuild.build(ctx, args.optString("files", ""), if (args.optInt("max_wait", 600) > 0) args.optInt("max_wait", 600) else 600)
+                "github_build_apk" -> if (Prefs.getGhToken(ctx).isNullOrEmpty() && Prefs.getCiUrl(ctx).isNotEmpty())
+                    CloudBuild.customBuild(ctx, args.optString("files", ""), 300)
+                else CloudBuild.build(ctx, args.optString("files", ""), if (args.optInt("max_wait", 600) > 0) args.optInt("max_wait", 600) else 600)
                 "gitlab_build_apk" -> CloudBuild.gitlabBuild(ctx, args.optString("files", ""), if (args.optInt("max_wait", 900) > 0) args.optInt("max_wait", 900) else 900)
                 "custom_ci_build" -> CloudBuild.customBuild(ctx, args.optString("files", ""), if (args.optInt("max_wait", 300) > 0) args.optInt("max_wait", 300) else 300)
                 "use_skill" -> {
