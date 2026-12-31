@@ -291,7 +291,7 @@ ${Skills.index()}
             val lowU = userText.lowercase()
             if (lowU.contains("webhook") || lowU.contains("ci مخصص")) {
                 val hasPrep = (0 until calls.size()).any {
-                    val n = calls.optJSONObject(it)?.optString("name") ?: ""
+                    val n = calls[it].optString("name")
                     n == "save_file" || n == "use_skill"
                 }
                 val filesCount = try { Prefs.getProjectFiles(ctx).length() } catch (e: Exception) { 0 }
