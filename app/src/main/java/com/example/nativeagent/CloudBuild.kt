@@ -491,9 +491,9 @@ build_apk:
         if (!repo.contains("/")) return null
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
         fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
-        val deadline = System.currentTimeMillis() + 90000
+        val deadline = System.currentTimeMillis() + 40000
         while (System.currentTimeMillis() < deadline) {
-            try { Thread.sleep(8000) } catch (ie: Exception) { }
+            try { Thread.sleep(5000) } catch (ie: Exception) { }
             val txt = httpGetText("https://api.github.com/repos/" + repo + "/releases?per_page=8") ?: continue
             try {
                 val arr = JSONArray(txt)
