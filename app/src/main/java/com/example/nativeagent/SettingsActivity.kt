@@ -102,6 +102,17 @@ class SettingsActivity : AppCompatActivity() {
         val ciUrlInput = field("https://…/webhook", Prefs.getCiUrl(this), false)
         val ciTokenInput = field("Authorization token (اختياري)", Prefs.getCiToken(this) ?: "", true)
 
+        section("مزوّد ثانٍ — Groq (اختياري)",
+            "مفتاح من console.groq.com/keys (يبدأ بـ gsk_). يعمل عبر api.groq.com/openai/v1. ضع المفتاح وعلّم الخيار أدناه ليصبح Groq مزوّد المحادثة بدل Gemini.")
+        val groqKeyInput = field("Groq API key (gsk_…)", Prefs.getGroqKey(this) ?: "", true)
+        val groqModelInput = field("نموذج Groq (مثل llama-3.3-70b-versatile)", Prefs.getGroqModel(this), false)
+        val groqBox = CheckBox(this).apply {
+            text = "استخدام Groq كمزوّد للمحادثة (بدل Gemini)"
+            textSize = 13f
+            isChecked = Prefs.getProvider(this@SettingsActivity) == "groq"
+        }
+        root.addView(groqBox)
+
         val debugBox = CheckBox(this).apply {
             text = "وضع التصحيح — يسجّل طلبات Gemini والأدوات في ملف (لا يسجّل المفاتيح)"
             textSize = 13f
@@ -133,6 +144,9 @@ class SettingsActivity : AppCompatActivity() {
                 Prefs.setGlProject(this@SettingsActivity, glProjectInput.text.toString())
                 Prefs.setCiUrl(this@SettingsActivity, ciUrlInput.text.toString())
                 Prefs.setCiToken(this@SettingsActivity, ciTokenInput.text.toString())
+                Prefs.setGroqKey(this@SettingsActivity, groqKeyInput.text.toString().trim())
+                Prefs.setGroqModel(this@SettingsActivity, groqModelInput.text.toString().trim().ifEmpty { Prefs.DEFAULT_GROQ_MODEL })
+                Prefs.setProvider(this@SettingsActivity, if (groqBox.isChecked) "groq" else "gemini")
                 Toast.makeText(this@SettingsActivity, "تم الحفظ", Toast.LENGTH_SHORT).show()
                 finish()
             }
