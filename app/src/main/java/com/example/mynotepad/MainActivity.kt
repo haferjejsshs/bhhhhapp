@@ -12,7 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit theNotes: MutableList<String>
+    private lateinit var theNotes: MutableList<String>
     private lateinit adapter: ArrayAdapter<String>
     private lateinit sharedPreferences: SharedPreferences
 
