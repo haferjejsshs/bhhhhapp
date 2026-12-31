@@ -299,10 +299,16 @@ ${Skills.index()}
             val callsSkill = (0 until calls.size).any { calls[it].optString("name") == "use_skill" }
             if (callsSkill && skillUsed) {
                 skillBlocks++
-                if (skillBlocks <= 3) {
-                    history.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text",
-                        "المهارة محمّلة مسبقًا — لا تستدعِ use_skill مرة أخرى. الآن احفظ ملفات المشروع بـ save_file (استدعاء لكل ملف: filename + content كامل)، ثم استدعِ custom_ci_build للبناء."))))
-                    continue
+                if (skillBlocks <= 8) {
+                    val kept = ArrayList<JSONObject>()
+                    for (c in calls) if (c.optString("name") != "use_skill") kept.add(c)
+                    calls.clear()
+                    calls.addAll(kept)
+                    if (calls.isEmpty()) {
+                        history.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text",
+                            "مهارة android_app محمّلة سابقًا ولا تُستدعى مرة أخرى. الآن احفظ ملفات المشروع: استدعِ save_file لكل ملف (filename + content كامل) ثم custom_ci_build."))))
+                        continue
+                    }
                 }
             }
 
@@ -311,7 +317,7 @@ ${Skills.index()}
             if (isWebhookAsk(lowU)) {
                 val hasPrep = (0 until calls.size).any {
                     val n = calls[it].optString("name")
-                    n == "save_file" || n == "use_skill"
+                    n == "save_file" || (n == "use_skill" && !skillUsed)
                 }
                 val filesCount = try { Prefs.getProjectFiles(ctx).length() } catch (e: Exception) { 0 }
                 if (!hasPrep) {
@@ -354,7 +360,7 @@ ${Skills.index()}
                     var guessed = inferCall(userText)
                     if (guessed != null && guessed.optString("name") == "custom_ci_build") {
                         val fc = try { Prefs.getProjectFiles(ctx).length() } catch (e: Exception) { 0 }
-                        if (fc == 0) guessed = JSONObject().put("name", "use_skill").put("args", JSONObject().put("name", "android_app"))
+                        if (fc == 0) guessed = if (skillUsed) null else JSONObject().put("name", "use_skill").put("args", JSONObject().put("name", "android_app"))
                     }
                     if (guessed != null) {
                         Debug.log(ctx, "ROUTER", "inferred call: " + guessed.toString().take(200))
