@@ -95,10 +95,9 @@ ${Skills.index()}
     val MODEL_CHAIN = listOf(
         "gemini-3.5-flash-lite",
         "gemini-3.5-flash",
+        "gemini-3.6-flash",
         "gemini-3.5-pro",
-        "gemini-3.5-flash-preview",
-        "gemini-2.5-flash",
-        "gemini-2.0-flash"
+        "gemini-3.5-flash-preview"
     )
     class AgentError(message: String) : Exception(message)
     class ModelMissing(message: String) : Exception(message)
@@ -141,6 +140,13 @@ ${Skills.index()}
         return s.trim()
     }
 
+    private fun isWebhookAsk(t: String): Boolean {
+        val s = t.lowercase()
+        return s.contains("webhook") || s.contains("web hook") || s.contains("وبhook") ||
+            s.contains("وب هوك") || s.contains("ويبهوك") || s.contains("وهوك") ||
+            s.contains("n8n") || s.contains("ci مخصص")
+    }
+
     private fun inferCall(userText: String): JSONObject? {
         val t = userText.trim()
         val low = t.lowercase()
@@ -158,7 +164,7 @@ ${Skills.index()}
             low.contains("ثبت") || low.contains("ثبّت") || low.contains("install") -> JSONObject().put("name", "install_file").put("args", JSONObject())
             low.contains("اجلبه") || low.contains("أرسله") || low.contains("ارسله") || low.contains("شارك") || low.contains("ارسل لي") -> JSONObject().put("name", "share_file").put("args", JSONObject().put("mime", "apk"))
             low.contains("gitlab") || low.contains("جيت لاب") || low.contains("git lab") -> JSONObject().put("name", "gitlab_build_apk").put("args", JSONObject())
-            low.contains("webhook") || low.contains("منصة اخرى") || low.contains("منصة أخرى") || low.contains("ci مخصص") -> JSONObject().put("name", "custom_ci_build").put("args", JSONObject())
+            isWebhookAsk(low) || low.contains("منصة اخرى") || low.contains("منصة أخرى") -> JSONObject().put("name", "custom_ci_build").put("args", JSONObject())
             (low.contains("apk") && (low.contains("الوكيل") || low.contains("نفسك") || low.contains("هذا التطبيق") || low.contains("التطبيق الوكيل"))) ->
                 JSONObject().put("name", "save_apk").put("args", JSONObject())
             low.contains("ملف التطبيق") || low.contains("سلمني التطبيق") -> JSONObject().put("name", "save_apk").put("args", JSONObject())
@@ -223,6 +229,8 @@ ${Skills.index()}
         var currentModel = model
         var lastText = ""
         var nudged = false
+        var skillUsed = false
+        var skillBlocks = 0
         var switches = 0
         val failedModels = HashSet<String>()
         var round = 0
@@ -287,9 +295,20 @@ ${Skills.index()}
                 p.optJSONObject("functionCall")?.let { calls.add(it) }
             }
 
+            // Never let the model re-call a skill that is already loaded this turn
+            val callsSkill = (0 until calls.size).any { calls[it].optString("name") == "use_skill" }
+            if (callsSkill && skillUsed) {
+                skillBlocks++
+                if (skillBlocks <= 3) {
+                    history.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text",
+                        "المهارة محمّلة مسبقًا — لا تستدعِ use_skill مرة أخرى. الآن احفظ ملفات المشروع بـ save_file (استدعاء لكل ملف: filename + content كامل)، ثم استدعِ custom_ci_build للبناء."))))
+                    continue
+                }
+            }
+
             // Deterministic override for explicit webhook requests, but never before project files exist
             val lowU = userText.lowercase()
-            if (lowU.contains("webhook") || lowU.contains("ci مخصص")) {
+            if (isWebhookAsk(lowU)) {
                 val hasPrep = (0 until calls.size).any {
                     val n = calls[it].optString("name")
                     n == "save_file" || n == "use_skill"
@@ -364,6 +383,7 @@ ${Skills.index()}
                 for (t in threads) t.join(60000)
             }
             val callMs = System.currentTimeMillis() - callStart
+            for (i in 0 until calls.size) if (calls[i].optString("name") == "use_skill") skillUsed = true
             val resultMsg = StringBuilder()
             for (i in 0 until calls.size) {
                 val nm = calls[i].optString("name")
@@ -465,7 +485,7 @@ ${Skills.index()}
 
     private fun needsTools(userText: String): Boolean {
         val t = userText.lowercase()
-        val keys = listOf("ابحث", "بحث", "رابط", "لخص", "لخّص", "كتاب", "مستند", "ملف", "احسب", "كم ", "متى", "آخر", "أخبار", "اخبار", "قارن", "حلل", "حلّل", "اقرأ", "صفحة", "فيديو", "صوت", "شغل", "شغّل", "ارسل", "أرسل", "كود", "برمج", "نفذ", "نفّذ", "حمل", "ترجم", "http", "تحقق", "حدثني عن", "webhook", "apk", "ايه بي كي", "ابن", "أبني", "انشئ", "أنشئ", "اصنع", "ci مخصص")
+        val keys = listOf("ابحث", "بحث", "رابط", "لخص", "لخّص", "كتاب", "مستند", "ملف", "احسب", "كم ", "متى", "آخر", "أخبار", "اخبار", "قارن", "حلل", "حلّل", "اقرأ", "صفحة", "فيديو", "صوت", "شغل", "شغّل", "ارسل", "أرسل", "كود", "برمج", "نفذ", "نفّذ", "حمل", "ترجم", "http", "تحقق", "حدثني عن", "webhook", "n8n", "ويبهوك", "وهوك", "وب هوك", "apk", "ايه بي كي", "ابن", "أبني", "انشئ", "أنشئ", "اصنع", "ci مخصص")
         return keys.any { t.contains(it) }
     }
 
@@ -526,6 +546,7 @@ ${Skills.index()}
             val msg = json.optJSONObject("error")?.optString("message") ?: "HTTP $code"
             if (code == 404) throw ModelMissing(msg)
             if (code == 429) throw QuotaError("تجاوزت حصة الاستخدام أو المعدل: $msg")
+            if (code == 503 || code == 500) throw QuotaError("خدمة Gemini مزدحمة مؤقتًا (HTTP $code) — سأجرب نموذجًا آخر")
             val friendly = when (code) {
                 400 -> "طلب غير صالح: $msg"
                 401, 403 -> "مفتاح Gemini غير صالح أو غير مصرح: $msg"
