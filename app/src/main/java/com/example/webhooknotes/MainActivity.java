@@ -2,101 +2,107 @@ package com.example.webhooknotes;
 
 import android.os.Bundle;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.TextView;
+import android.widget.ListView;
+import android.widget.Toast;
+
 import androidx.appcompat.app.AppCompatActivity;
 
-import java.io.IOException;
-import okhttp3.Call;
-import okhttp3.Callback;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
 
 public class MainActivity extends AppCompatActivity {
 
     private EditText edtWebhookUrl, edtNote;
     private Button btnSend;
-    private TextView txtStatus;
-    private OkHttpClient client;
+    private ListView listNotes;
+    private ArrayList<String> notesList;
+    private ArrayAdapter<String> adapter;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+        setContentView(R.layout.activity_main.xml ? R.layout.activity_main : R.layout.activity_main);
 
         edtWebhookUrl = findViewById(R.id.idEdtWebhookUrl);
         edtNote = findViewById(R.id.idEdtNote);
         btnSend = findViewById(R.id.idBtnSend);
-        txtStatus = findViewById(R.id.idTxtStatus);
+        listNotes = findViewById(R.id.idListNotes);
 
-        client = new OkHttpClient();
+        notesList = new ArrayList<>();
+        adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, notesList);
+        listNotes.setAdapter(adapter);
 
         btnSend.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                String url = edtWebhookUrl.getText().toString().trim();
-                String note = edtNote.getText().toString().trim();
+                String webhookUrl = edtWebhookUrl.getText().toString().trim();
+                String noteText = edtNote.getText().toString().trim();
 
-                if (url.isEmpty()) {
-                    edtWebhookUrl.setError("الرجاء إدخال رابط الـ Webhook");
+                if (webhookUrl.isEmpty()) {
+                    Toast.makeText(MainActivity.this, "الرجاء إدخال رابط الـ Webhook", Toast.LENGTH_SHORT).show();
                     return;
                 }
 
-                if (note.isEmpty()) {
-                    edtNote.setError("الرجاء كتابة محتوى الملاحظة");
+                if (noteText.isEmpty()) {
+                    Toast.makeText(MainActivity.this, "الرجاء كتابة ملاحظة", Toast.LENGTH_SHORT).show();
                     return;
                 }
 
-                sendNoteToWebhook(url, note);
+                sendNoteToWebhook(webhookUrl, noteText);
             }
         });
     }
 
-    private void sendNoteToWebhook(String url, String note) {
-        txtStatus.setText("جاري الإرسال...");
-        btnSend.setEnabled(false);
-
-        MediaType JSON = MediaType.get("application/json; charset=utf-8");
-        String jsonBody = "{\"note\": \"" + note.replace("\"", "\\\"") + "\"}";
-        RequestBody body = RequestBody.create(jsonBody, JSON);
-
-        Request request = new Request.Builder()
-                .url(url)
-                .post(body)
-                .build();
-
-        client.newCall(request).enqueue(new Callback() {
+    private void sendNoteToWebhook(final String urlStr, final String note) {
+        new Thread(new Runnable() {
             @Override
-            public void onFailure(Call call, IOException e) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        txtStatus.setText("فشل الإرسال: " + e.getMessage());
-                        btnSend.setEnabled(true);
+            public void run() {
+                try {
+                    URL url = new URL(urlStr);
+                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                    conn.setDoOutput(true);
+
+                    String jsonInputString = "{\"note\": \"" + note.replace("\"", "\\\"") + "\"}";
+
+                    try (OutputStream os = conn.getOutputStream()) {
+                        byte[] input = jsonInputString.getBytes("utf-8");
+                        os.write(input, 0, input.length);
                     }
-                });
-            }
 
-            @Override
-            public void onResponse(Call call, Response response) throws IOException {
-                final String resString = response.body().string();
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (response.isSuccessful()) {
-                            txtStatus.setText("تم الإرسال بنجاح!");
-                            edtNote.setText("");
-                        } else {
-                            txtStatus.setText("خطأ من الخادم: " + response.code());
+                    final int responseCode = conn.getResponseCode();
+
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public
+                        void run() {
+                            if (responseCode >= 200 && responseCode < 300) {
+                                Toast.makeText(MainActivity.this, "تم إرسال الملاحظة بنجاح", Toast.LENGTH_SHORT).show();
+                                notesList.add(note);
+                                adapter.notifyDataSetChanged();
+                                edtNote.setText("");
+                            } else {
+                                Toast.makeText(MainActivity.this, "فشل الإرسال: رمز الاستجابة " + responseCode, Toast.LENGTH_SHORT).show();
+                            }
                         }
-                        btnSend.setEnabled(true);
-                    }
-                });
+                    });
+
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this, "خطأ في الاتصال: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
             }
-        });
+        }).start();
     }
 }
