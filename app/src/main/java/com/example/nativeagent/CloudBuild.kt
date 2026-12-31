@@ -491,7 +491,7 @@ build_apk:
         if (!repo.contains("/")) return null
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
         fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
-        val deadline = System.currentTimeMillis() + 180000
+        val deadline = System.currentTimeMillis() + 90000
         while (System.currentTimeMillis() < deadline) {
             try { Thread.sleep(8000) } catch (ie: Exception) { }
             val txt = httpGetText("https://api.github.com/repos/" + repo + "/releases?per_page=8") ?: continue
@@ -568,7 +568,8 @@ build_apk:
         if (first.startsWith("✅")) return first
         val buildFailed = first.contains("Build failed") || first.contains("HTTP 500") ||
             first.contains("لم يحتوِ رابط APK") || first.contains("فشل تنزيل") ||
-            first.contains("HTTP 400") || first.contains("HTTP 422") || first.contains("HTTP 409")
+            first.contains("HTTP 400") || first.contains("HTTP 422") || first.contains("HTTP 409") ||
+            first.contains("انتهت مهلة البوابة") || first.contains("فشل الاتصال بالـ CI")
         if (!buildFailed) return first
         Debug.log(ctx, "CI", "generated project failed to build → retry with built-in template")
         Prefs.clearProjectFiles(ctx)
