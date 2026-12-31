@@ -40,6 +40,20 @@ object Prefs {
 
     fun clearKey(c: Context) = sp(c).edit().remove(K_KEY).apply()
 
+    private const val K_GROQ_KEY = "groq_key"
+    private const val K_GROQ_MODEL = "groq_model"
+    private const val K_PROVIDER = "provider"
+    const val DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+
+    fun getGroqKey(c: Context): String? = getSecret(c, K_GROQ_KEY)
+    fun setGroqKey(c: Context, k: String) = setSecret(c, K_GROQ_KEY, k)
+    fun getGroqModel(c: Context): String = sp(c).getString(K_GROQ_MODEL, null) ?: DEFAULT_GROQ_MODEL
+    fun setGroqModel(c: Context, m: String) = sp(c).edit().putString(K_GROQ_MODEL, m).apply()
+    fun getProvider(c: Context): String = sp(c).getString(K_PROVIDER, "gemini") ?: "gemini"
+    fun setProvider(c: Context, p: String) = sp(c).edit().putString(K_PROVIDER, p).apply()
+    fun activeKey(c: Context): String? = if (getProvider(c) == "groq") getGroqKey(c) else getKey(c)
+    fun activeModel(c: Context): String = if (getProvider(c) == "groq") getGroqModel(c) else getModel(c)
+
     fun isDebug(c: Context): Boolean = sp(c).getBoolean(K_DEBUG, false)
     fun setDebug(c: Context, v: Boolean) = sp(c).edit().putBoolean(K_DEBUG, v).apply()
 
