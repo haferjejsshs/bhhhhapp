@@ -117,6 +117,49 @@ jobs:
         } catch (e: Exception) { "" }
     }
 
+
+    // Fix common mistakes in model-generated Gradle/Android projects before uploading
+    private fun sanitizeFiles(src: JSONArray): JSONArray {
+        val out = JSONArray()
+        var failOnProjectRepos = false
+        for (i in 0 until src.length()) {
+            val f = src.optJSONObject(i) ?: continue
+            val path = f.optString("path").trim().trimStart('/')
+            val c = f.optString("content")
+            if (path.endsWith("settings.gradle") && c.contains("FAIL_ON_PROJECT_REPOS")) failOnProjectRepos = true
+            out.put(JSONObject().put("path", path).put("content", c))
+        }
+        for (i in 0 until out.length()) {
+            val f = out.optJSONObject(i) ?: continue
+            val path = f.optString("path")
+            var c = f.optString("content")
+            var ch = false
+            if (path.endsWith(".xml")) {
+                val r = Regex("android:id=\"(?!@)([^\"]+)\"")
+                if (r.containsMatchIn(c)) { c = r.replace(c, "android:id=\"@+id/\$1\""); ch = true }
+            }
+            if (path == "build.gradle" && failOnProjectRepos) {
+                val idx = c.indexOf("allprojects")
+                if (idx >= 0) {
+                    var depth = 0
+                    var end = -1
+                    for (j in idx until c.length) {
+                        val chr = c[j]
+                        if (chr == '{') depth++
+                        else if (chr == '}') { depth--; if (depth == 0) { end = j; break } }
+                    }
+                    if (end > 0) { c = (c.substring(0, idx) + c.substring(end + 1)).trim() + "\n"; ch = true }
+                }
+            }
+            if (path == "gradle.properties" && c.contains("android.useAndroidX=false")) { c = c.replace("android.useAndroidX=false", "android.useAndroidX=true"); ch = true }
+            if (path.endsWith("settings.gradle") && c.contains("dependencyManagement") && !c.contains("dependencyResolutionManagement")) {
+                c = c.replace("dependencyManagement", "dependencyResolutionManagement"); ch = true
+            }
+            if (ch) f.put("content", c)
+        }
+        return out
+    }
+
     fun build(ctx: Context, filesJson: String, maxWaitSec: Int = 600): String {
         val token = Prefs.getGhToken(ctx)
         if (token.isNullOrEmpty()) return "لم يُضبط توكن GitHub. أضفه من الإعدادات (توكن fine-grained بصلاحيات Contents و Actions و Workflows)."
@@ -128,6 +171,7 @@ jobs:
             files = if (filesJson.isBlank()) Prefs.getProjectFiles(ctx) else JSONArray(filesJson)
         } catch (e: Exception) { return "صيغة files غير صالحة: مصفوفة من {\"path\":..,\"content\":..}" }
         if (files.length() == 0) return "لا توجد ملفات للرفع. احفظ ملفات المشروع أولًا بأداة save_file ثم أعد الطلب."
+        files = sanitizeFiles(files)
 
         // branch
         var branch = "main"
@@ -314,6 +358,7 @@ build_apk:
             files = if (filesJson.isBlank()) Prefs.getProjectFiles(ctx) else JSONArray(filesJson)
         } catch (e: Exception) { return "صيغة files غير صالحة" }
         if (files.length() == 0) return "لا توجد ملفات للرفع. احفظ ملفات المشروع أولًا بأداة save_file ثم أعد الطلب."
+        files = sanitizeFiles(files)
 
         var pid = ""
         var branch = "main"
@@ -411,6 +456,7 @@ build_apk:
         var files: JSONArray
         try { files = if (filesJson.isBlank()) Prefs.getProjectFiles(ctx) else JSONArray(filesJson) } catch (e: Exception) { return "صيغة files غير صالحة" }
         if (files.length() == 0) return "لا توجد ملفات — احفظها أولًا بـ save_file."
+        files = sanitizeFiles(files)
         val tok = Prefs.getCiToken(ctx) ?: ""
         return try {
             val body = JSONObject().put("platform", "android").put("build", "assembleDebug").put("files", files).toString()
