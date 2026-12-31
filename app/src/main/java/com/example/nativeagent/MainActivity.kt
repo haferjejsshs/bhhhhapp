@@ -458,6 +458,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showModelPicker() {
+        if (Prefs.getProvider(this) == "groq") {
+            val curG = Prefs.getGroqModel(this)
+            val gm = ArrayList<String>()
+            for (m in Gemini.GROQ_MODELS) if (!gm.contains(m)) gm.add(m)
+            if (!gm.contains(curG)) gm.add(0, curG)
+            val gl = gm.map { (if (it == curG) "• " else "  ") + it }.toTypedArray() + arrayOf("✏️ إدخال يدوي…")
+            AlertDialog.Builder(this)
+                .setTitle("نموذج Groq")
+                .setItems(gl) { _, which ->
+                    if (which < gm.size) {
+                        Prefs.setGroqModel(this, gm[which])
+                        refreshHeader()
+                    } else {
+                        val edit = EditText(this).apply {
+                            hint = Prefs.DEFAULT_GROQ_MODEL
+                            setText(curG)
+                            inputType = InputType.TYPE_CLASS_TEXT
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("اسم نموذج Groq")
+                            .setView(edit)
+                            .setPositiveButton("حفظ") { _, _ ->
+                                val v = edit.text.toString().trim()
+                                if (v.isNotEmpty()) { Prefs.setGroqModel(this, v); refreshHeader() }
+                            }
+                            .setNegativeButton("إلغاء", null)
+                            .show()
+                    }
+                }
+                .setPositiveButton("إغلاق", null)
+                .show()
+            return
+        }
         val cur = Prefs.getModel(this)
         val models = ArrayList<String>()
         for (m in Gemini.MODEL_CHAIN) if (!models.contains(m)) models.add(m)
@@ -942,7 +975,7 @@ class MainActivity : AppCompatActivity() {
         if (busy) return
         val text = input.text.toString().trim()
         if (text.isEmpty()) return
-        val key = Prefs.getKey(this)
+        val key = Prefs.activeKey(this)
         if (key.isNullOrEmpty()) {
             startActivity(Intent(this, SettingsActivity::class.java))
             return
@@ -950,7 +983,7 @@ class MainActivity : AppCompatActivity() {
 
         val mySession = session
         val myHistory = history
-        val model = Prefs.getModel(this)
+        val model = Prefs.activeModel(this)
         val appCtx = applicationContext
 
         input.setText("")
