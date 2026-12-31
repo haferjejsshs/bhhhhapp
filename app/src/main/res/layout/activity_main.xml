@@ -6,24 +6,40 @@
     android:padding="16dp">
 
     <EditText
-        android:id="@+id/inputNote"
+        android:id="idEdtWebhookUrl"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="اكتب ملاحظتك هنا..."
-        android:inputType="textLongMessage"
-        android:minHeight="48dp" />
+        android:hint="أدخل رابط الـ Webhook"
+        android:inputType="textUri"
+        android:text="https://webhook.site/"
+        android:textSize="14sp" />
+
+    <EditText
+        android:id="idEdtNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:hint="اكتب الملاحظة هنا..."
+        android:inputType="textMultiLine"
+        android:minLines="3"
+        android:textSize="16sp" />
 
     <Button
-        android:id="@+id/btnAdd"
+        android:id="idBtnSend"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="إضافة ملاحظة" />
+        android:layout_marginTop="12dp"
+        android:text="إرسال عبر الـ Webhook"
+        android:backgroundTint="@android:color/holo_blue_dark"
+        android:textColor="@android:color/white" />
 
-    <ListView
-        android:id="@+id/listView"
+    <TextView
+        android:id="idTxtStatus"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_marginTop="16dp" />
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="الحالة: جاهز"
+        android:textSize="14sp"
+        android:textColor="@android:color/darker_gray" />
 
 </LinearLayout>
