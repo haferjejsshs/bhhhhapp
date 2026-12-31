@@ -231,6 +231,7 @@ ${Skills.index()}
         var nudged = false
         var skillUsed = false
         var skillBlocks = 0
+        var templateSeeded = false
         var switches = 0
         val failedModels = HashSet<String>()
         var round = 0
@@ -315,15 +316,25 @@ ${Skills.index()}
             // Deterministic override for explicit webhook requests, but never before project files exist
             val lowU = userText.lowercase()
             if (isWebhookAsk(lowU)) {
+                var filesCount = try { Prefs.getProjectFiles(ctx).length() } catch (e: Exception) { 0 }
+                if (filesCount == 0 && skillUsed && skillBlocks >= 2 && !templateSeeded) {
+                    templateSeeded = true
+                    val tpl = Templates.webhookNotes()
+                    for (i in 0 until tpl.length()) {
+                        val f = tpl.optJSONObject(i) ?: continue
+                        Prefs.addProjectFile(ctx, f.optString("path"), f.optString("content"))
+                    }
+                    filesCount = try { Prefs.getProjectFiles(ctx).length() } catch (e: Exception) { 0 }
+                    Debug.log(ctx, "ROUTER", "seeded template files=" + filesCount)
+                }
                 val hasPrep = (0 until calls.size).any {
                     val n = calls[it].optString("name")
                     n == "save_file" || (n == "use_skill" && !skillUsed)
                 }
-                val filesCount = try { Prefs.getProjectFiles(ctx).length() } catch (e: Exception) { 0 }
                 if (!hasPrep) {
                     calls.clear()
                     if (filesCount > 0) calls.add(JSONObject().put("name", "custom_ci_build").put("args", JSONObject()))
-                    else calls.add(JSONObject().put("name", "use_skill").put("args", JSONObject().put("name", "android_app")))
+                    else if (!skillUsed) calls.add(JSONObject().put("name", "use_skill").put("args", JSONObject().put("name", "android_app")))
                     Debug.log(ctx, "ROUTER", "webhook override files=" + filesCount)
                 }
             }
