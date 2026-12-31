@@ -6,40 +6,32 @@
     android:padding="16dp">
 
     <EditText
-        android:id="@+id/idEdtWebhookUrl"
+        android:id="@+id/etWebhookUrl"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="أدخل رابط الـ Webhook"
-        android:inputType="textUri"
-        android:text="https://webhook.site/"
-        android:textSize="14sp" />
+        android:inputType="textUri" />
 
     <EditText
-        android:id="@+id/idEdtNote"
+        android:id="@+id/etNote"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
         android:hint="اكتب الملاحظة هنا..."
         android:inputType="textMultiLine"
-        android:minLines="3"
-        android:textSize="16sp" />
+        android:minLines="3" />
 
     <Button
-        android:id="@+id/idBtnSend"
+        android:id="@+id/btnSend"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="إرسال عبر الـ Webhook"
-        android:backgroundTint="@android:color/holo_blue_dark"
-        android:textColor="@android:color/white" />
+        android:text="إرسال عبر Webhook" />
 
     <TextView
-        android:id="@+id/idTxtStatus"
+        android:id="@+id/tvStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:text="الحالة: جاهز"
-        android:textSize="14sp"
-        android:textColor="@android:color/darker_gray" />
+        android:textSize="14sp" />
 
 </LinearLayout>
