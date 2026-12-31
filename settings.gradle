@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "WebhookNotesApp"
+rootProject.name = "WebhookNotes"
 include ':app'
