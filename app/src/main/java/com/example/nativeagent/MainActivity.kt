@@ -726,7 +726,7 @@ class MainActivity : AppCompatActivity() {
             if (steps.contains("save_apk") || steps.contains("save_file")) {
                 actions.addView(actionPill("📤 مشاركة الملف") { shareLastFile() })
             }
-            if (steps.contains("github_build_apk") || steps.contains("save_apk") || steps.contains("install_file")) {
+            if (steps.contains("github_build_apk") || steps.contains("gitlab_build_apk") || steps.contains("custom_ci_build") || steps.contains("save_apk") || steps.contains("install_file")) {
                 actions.addView(actionPill("⬇️ تثبيت") { installLastFile() })
             }
             if (steps.isNotBlank()) {
