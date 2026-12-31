@@ -178,13 +178,64 @@ ${Skills.index()}
         }
     }
 
+    // Extract balanced JSON objects after <call> markers (string-aware, so braces inside content are safe)
+    private fun extractCallJson(text: String): List<String> {
+        val res = ArrayList<String>()
+        var idx = 0
+        while (true) {
+            val s = text.indexOf("<call>", idx)
+            if (s < 0) break
+            var i = s + 6
+            while (i < text.length && text[i] != '{') i++
+            if (i >= text.length) break
+            var depth = 0
+            var inStr = false
+            var esc = false
+            var j = i
+            var end = -1
+            while (j < text.length) {
+                val c = text[j]
+                if (inStr) {
+                    if (esc) esc = false
+                    else if (c == '\\') esc = true
+                    else if (c == '"') inStr = false
+                } else {
+                    if (c == '"') inStr = true
+                    else if (c == '{') depth++
+                    else if (c == '}') { depth--; if (depth == 0) { end = j; break } }
+                }
+                j++
+            }
+            if (end > i) res.add(text.substring(i, end + 1))
+            idx = if (end > i) end + 1 else i + 1
+        }
+        return res
+    }
+
+    // Accept both {"name":..,"args":{..}} and flat {"name":..,"filename":..,"content":..}
+    private fun normalizeCall(o: JSONObject): JSONObject {
+        val raw = o.opt("args")
+        if (raw is String) {
+            try { o.put("args", JSONObject(raw)) } catch (e: Exception) { o.put("args", JSONObject()) }
+        }
+        if (o.optJSONObject("args") == null) {
+            val args = JSONObject()
+            val it = o.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                if (k != "name" && k != "args") args.put(k, o.opt(k))
+            }
+            o.put("args", args)
+        }
+        return o
+    }
+
     private fun parseCalls(text: String): ArrayList<JSONObject> {
         val out = ArrayList<JSONObject>()
-        val m = Regex("<call>\\s*(\\{[\\s\\S]*?\\})\\s*</call>").findAll(text)
-        for (hit in m) {
+        for (js in extractCallJson(text)) {
             try {
-                val o = JSONObject(hit.groupValues[1])
-                if (o.optString("name").isNotEmpty()) out.add(o)
+                val o = JSONObject(js)
+                if (o.optString("name").isNotEmpty()) out.add(normalizeCall(o))
             } catch (e: Exception) { }
         }
         if (out.isEmpty()) {
@@ -192,7 +243,7 @@ ${Skills.index()}
             for (hit in f) {
                 try {
                     val o = JSONObject(hit.groupValues[1])
-                    if (o.optString("name").isNotEmpty() && o.optJSONObject("args") != null) out.add(o)
+                    if (o.optString("name").isNotEmpty()) out.add(normalizeCall(o))
                 } catch (e: Exception) { }
             }
         }
