@@ -28,7 +28,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
       - name: Build
         run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
@@ -183,7 +185,7 @@ jobs:
         return out
     }
 
-    fun build(ctx: Context, filesJson: String, maxWaitSec: Int = 600): String {
+    private fun buildOnce(ctx: Context, filesJson: String, maxWaitSec: Int = 600): String {
         val token = Prefs.getGhToken(ctx)
         if (token.isNullOrEmpty()) return "لم يُضبط توكن GitHub. أضفه من الإعدادات (توكن fine-grained بصلاحيات Contents و Actions و Workflows)."
         val repo = Prefs.getGhRepo(ctx)
@@ -516,6 +518,25 @@ build_apk:
             } catch (e: Exception) { }
         }
         return null
+    }
+
+    // Root fallback for the GitHub path: if generated files fail to build, retry once with the built-in template.
+    fun build(ctx: Context, filesJson: String, maxWaitSec: Int = 600): String {
+        val first = buildOnce(ctx, filesJson, maxWaitSec)
+        if (first.startsWith("✅")) return first
+        val failed = first.contains("فشل البناء") || first.contains("البناء نجح لكن") ||
+            first.contains("لم أجد ملف APK") || first.contains("فشل تنزيل")
+        if (!failed) return first
+        Debug.log(ctx, "GH", "generated project failed to build → retry with built-in template")
+        Prefs.clearProjectFiles(ctx)
+        val tpl = Templates.webhookNotes()
+        for (i in 0 until tpl.length()) {
+            val f = tpl.optJSONObject(i) ?: continue
+            Prefs.addProjectFile(ctx, f.optString("path"), f.optString("content"))
+        }
+        val second = buildOnce(ctx, "", maxWaitSec)
+        return if (second.startsWith("✅")) second + "\n(استُخدم القالب المدمج بعد فشل بناء ملفات النموذج)"
+        else second
     }
 
     // ======================= Generic CI webhook =======================
