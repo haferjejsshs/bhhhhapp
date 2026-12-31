@@ -292,15 +292,15 @@ ${Skills.index()}
                 resp = call(ctx, apiKey, currentModel, history)
             } catch (e: ModelMissing) {
                 failedModels.add(currentModel)
-                val fixed = nextModel(apiKey, currentModel)?.takeIf { !failedModels.contains(it) }
-                    ?: throw AgentError("النماذج غير متاحة لحسابك (جربت: " + failedModels.joinToString(", ") + "). آخر خطأ: " + e.message)
+                val fixed = (if (Prefs.getProvider(ctx) == "groq") null else nextModel(apiKey, currentModel)?.takeIf { !failedModels.contains(it) })
+                    ?: throw AgentError("النموذج غير متاح لحسابك (" + currentModel + "). آخر خطأ: " + e.message)
                 Debug.log(ctx, "MODEL", "404 → switch $currentModel → $fixed")
                 currentModel = fixed
                 Prefs.setModel(ctx, fixed)
                 continue
             } catch (e: QuotaError) {
                 failedModels.add(currentModel)
-                val fixed = nextModel(apiKey, currentModel)?.takeIf { !failedModels.contains(it) }
+                val fixed = (if (Prefs.getProvider(ctx) == "groq") null else nextModel(apiKey, currentModel)?.takeIf { !failedModels.contains(it) })
                     ?: throw AgentError(e.message ?: "تجاوزت الحصة")
                 Debug.log(ctx, "MODEL", "429 → switch $currentModel → $fixed")
                 currentModel = fixed
@@ -404,7 +404,7 @@ ${Skills.index()}
                     ))))
                     continue
                 }
-                if (switches < 4 && trace != null && trace.isEmpty() && needsTools(userText)) {
+                if (switches < 4 && trace != null && trace.isEmpty() && needsTools(userText) && Prefs.getProvider(ctx) != "groq") {
                     val fixed = nextModel(apiKey, currentModel)?.takeIf { !failedModels.contains(it) }
                     if (fixed != null) {
                         switches++
@@ -567,6 +567,7 @@ ${Skills.index()}
     }
 
     private fun call(ctx: Context, apiKey: String, model: String, history: JSONArray, force: Boolean = false): JSONObject {
+        if (Prefs.getProvider(ctx) == "groq") return callGroq(ctx, apiKey, model, history, force)
         val sysText = if (force) SYSTEM + "\n\nتنبيه: ردّك السابق كان نصًا فقط دون استدعاء أداة. استدعِ الآن الأداة الأنسب لطلب المستخدم فعليًا؛ يُمنع الرد بالنص وحده." else SYSTEM
         val body = JSONObject().apply {
             put("contents", history)
@@ -623,5 +624,93 @@ ${Skills.index()}
             throw AgentError(friendly)
         }
         return json
+    }
+
+    val GROQ_MODELS = listOf(
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "moonshotai/kimi-k2-instruct",
+        "qwen/qwen3-32b"
+    )
+
+    private fun callGroq(ctx: Context, apiKey: String, model: String, history: JSONArray, force: Boolean = false): JSONObject {
+        val sysText = if (force) SYSTEM + "\n\nتنبيه: ردّك السابق كان نصًا فقط دون استدعاء أداة. استدعِ الآن الأداة الأنسب لطلب المستخدم فعليًا؛ يُمنع الرد بالنص وحده." else SYSTEM
+        val msgs = JSONArray()
+        msgs.put(JSONObject().put("role", "system").put("content", sysText))
+        for (i in 0 until history.length()) {
+            val c = history.optJSONObject(i) ?: continue
+            val role = if (c.optString("role") == "model") "assistant" else "user"
+            val parts = c.optJSONArray("parts") ?: continue
+            val sb = StringBuilder()
+            for (j in 0 until parts.length()) {
+                val t = parts.optJSONObject(j)?.optString("text") ?: ""
+                if (t.isNotEmpty() && t != "null") { if (sb.isNotEmpty()) sb.append("\n"); sb.append(t) }
+            }
+            if (sb.isEmpty()) continue
+            msgs.put(JSONObject().put("role", role).put("content", sb.toString()))
+        }
+        val body = JSONObject().apply {
+            put("model", model)
+            put("messages", msgs)
+            put("temperature", 0.4)
+            put("max_tokens", 8192)
+        }
+        val url = URL("https://api.groq.com/openai/v1/chat/completions")
+        Debug.log(ctx, "REQ", "groq model=" + model + " bytes=" + body.toString().length + " " + body.toString().take(3000))
+        var code = 0
+        var text = ""
+        var attempt = 0
+        while (true) {
+            try {
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 90000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer " + apiKey)
+                }
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+                code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                text = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                conn.disconnect()
+                break
+            } catch (e: java.io.IOException) {
+                attempt++
+                Debug.log(ctx, "NET", "groq attempt " + attempt + " failed: " + e.javaClass.simpleName + " " + (e.message ?: ""))
+                if (attempt >= 2) throw e
+                try { Thread.sleep(1200) } catch (ie: Exception) { }
+            }
+        }
+        Debug.log(ctx, "RESP", "groq code=" + code + " " + text.take(3000))
+        val json = try { JSONObject(text) } catch (e: Exception) {
+            if (code in 200..299) throw AgentError("رد Groq ليس JSON صالحًا: " + text.take(200))
+            JSONObject()
+        }
+        if (code !in 200..299) {
+            val msg = json.optJSONObject("error")?.optString("message") ?: "HTTP $code"
+            if (code == 404) throw ModelMissing(msg)
+            if (code == 429) throw QuotaError("تجاوزت حصة Groq: $msg")
+            if (code == 503 || code == 500) throw QuotaError("خدمة Groq مزدحمة مؤقتًا (HTTP $code)")
+            val friendly = when (code) {
+                400 -> "طلب غير صالح: $msg"
+                401, 403 -> "مفتاح Groq غير صالح أو غير مصرح: $msg"
+                else -> "خطأ من Groq ($code): $msg"
+            }
+            throw AgentError(friendly)
+        }
+        val content = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content") ?: ""
+        val out = JSONObject()
+        val cand = JSONObject()
+        val contentObj = JSONObject()
+        contentObj.put("role", "model")
+        contentObj.put("parts", JSONArray().put(JSONObject().put("text", content)))
+        cand.put("content", contentObj)
+        cand.put("finishReason", "STOP")
+        out.put("candidates", JSONArray().put(cand))
+        return out
     }
 }
