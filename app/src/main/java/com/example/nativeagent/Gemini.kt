@@ -287,12 +287,20 @@ ${Skills.index()}
                 p.optJSONObject("functionCall")?.let { calls.add(it) }
             }
 
-            // Deterministic override: an explicit webhook/CI request always wins over the model's tool choice
+            // Deterministic override for explicit webhook requests, but never before project files exist
             val lowU = userText.lowercase()
             if (lowU.contains("webhook") || lowU.contains("ci مخصص")) {
-                calls.clear()
-                calls.add(JSONObject().put("name", "custom_ci_build").put("args", JSONObject()))
-                Debug.log(ctx, "ROUTER", "forced custom_ci_build from user text")
+                val hasPrep = (0 until calls.size()).any {
+                    val n = calls.optJSONObject(it)?.optString("name") ?: ""
+                    n == "save_file" || n == "use_skill"
+                }
+                val filesCount = try { Prefs.getProjectFiles(ctx).length() } catch (e: Exception) { 0 }
+                if (!hasPrep) {
+                    calls.clear()
+                    if (filesCount > 0) calls.add(JSONObject().put("name", "custom_ci_build").put("args", JSONObject()))
+                    else calls.add(JSONObject().put("name", "use_skill").put("args", JSONObject().put("name", "android_app")))
+                    Debug.log(ctx, "ROUTER", "webhook override files=" + filesCount)
+                }
             }
 
             val histContent = JSONObject(content.toString())
@@ -324,7 +332,11 @@ ${Skills.index()}
                     }
                 }
                 if (trace != null && trace.isEmpty() && needsTools(userText)) {
-                    val guessed = inferCall(userText)
+                    var guessed = inferCall(userText)
+                    if (guessed != null && guessed.optString("name") == "custom_ci_build") {
+                        val fc = try { Prefs.getProjectFiles(ctx).length() } catch (e: Exception) { 0 }
+                        if (fc == 0) guessed = JSONObject().put("name", "use_skill").put("args", JSONObject().put("name", "android_app"))
+                    }
                     if (guessed != null) {
                         Debug.log(ctx, "ROUTER", "inferred call: " + guessed.toString().take(200))
                         calls.add(guessed)
