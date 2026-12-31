@@ -1,15 +1,8 @@
 pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
-dependencyManagement {
-    repositories {
-        google()
-        mavenCentral()
-    }
+dependencyResolutionManagement {
+    repositories { google(); mavenCentral() }
 }
 rootProject.name = "MyNotepad"
 include ':app'
