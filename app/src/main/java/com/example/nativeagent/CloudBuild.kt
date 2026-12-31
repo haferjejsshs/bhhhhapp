@@ -138,6 +138,29 @@ jobs:
                 val r = Regex("android:id=\"(?!@)([^\"]+)\"")
                 if (r.containsMatchIn(c)) { c = r.replace(c, "android:id=\"@+id/\$1\""); ch = true }
             }
+            if (path.endsWith(".java")) {
+                val r1 = Regex("\\b(public|private|protected|static|final|abstract)\\s*/\\s*[a-zA-Z]+\\s+")
+                if (r1.containsMatchIn(c)) { c = r1.replace(c, "$1 "); ch = true }
+            }
+            if (path.endsWith("AndroidManifest.xml")) {
+                for (attr in listOf("icon", "roundIcon", "dataExtractionRules", "fullBackupContent", "backupAgent", "banner")) {
+                    val ra = Regex("\\sandroid:" + attr + "=\"[^\"]*\"")
+                    if (ra.containsMatchIn(c)) { c = ra.replace(c, ""); ch = true }
+                }
+            }
+            if (path.endsWith("build.gradle")) {
+                val tc = c.indexOf("task clean")
+                if (tc >= 0) {
+                    var d2 = 0
+                    var e2 = -1
+                    for (j in tc until c.length) {
+                        val chr = c[j]
+                        if (chr == '{') d2++
+                        else if (chr == '}') { d2--; if (d2 == 0) { e2 = j; break } }
+                    }
+                    if (e2 > 0) { c = (c.substring(0, tc) + c.substring(e2 + 1)).trim() + "\n"; ch = true }
+                }
+            }
             if (path == "build.gradle" && failOnProjectRepos) {
                 val idx = c.indexOf("allprojects")
                 if (idx >= 0) {
@@ -449,8 +472,54 @@ build_apk:
     }
 
 
+    private fun httpGetText(url: String): String? {
+        return try {
+            val c = (URL(url).openConnection() as HttpURLConnection)
+            c.connectTimeout = 15000; c.readTimeout = 20000
+            c.setRequestProperty("User-Agent", "NativeAgent")
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            val code = c.responseCode
+            val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText()
+            c.disconnect()
+            if (code in 200..299) body else null
+        } catch (e: Exception) { null }
+    }
+
+    // When the gate times out (Cloudflare 524) the build may still finish; find its APK in public releases.
+    private fun recoverFromReleases(ctx: Context, sinceMs: Long): String? {
+        val repo = Prefs.getGhRepo(ctx).trim()
+        if (!repo.contains("/")) return null
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+        fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        val deadline = System.currentTimeMillis() + 180000
+        while (System.currentTimeMillis() < deadline) {
+            try { Thread.sleep(8000) } catch (ie: Exception) { }
+            val txt = httpGetText("https://api.github.com/repos/" + repo + "/releases?per_page=8") ?: continue
+            try {
+                val arr = JSONArray(txt)
+                for (i in 0 until arr.length()) {
+                    val r = arr.optJSONObject(i) ?: continue
+                    val ms = try { fmt.parse(r.optString("created_at"))?.time ?: 0L } catch (e: Exception) { 0L }
+                    if (ms + 60000 < sinceMs) continue
+                    val assets = r.optJSONArray("assets") ?: continue
+                    for (j in 0 until assets.length()) {
+                        val a = assets.optJSONObject(j) ?: continue
+                        if (!a.optString("name").endsWith(".apk")) continue
+                        val u = a.optString("browser_download_url")
+                        if (u.isEmpty()) continue
+                        val bytes = downloadNoAuth(u) ?: continue
+                        val path = saveApkToDownloads(ctx, bytes, "app-custom.apk")
+                        Prefs.clearProjectFiles(ctx)
+                        return "✅ بنى الـ CI المخصص التطبيق! حُفظ في " + path + " (" + bytes.size / 1024 + " كيلوبايت). اضغط «⬇️ تثبيت»."
+                    }
+                }
+            } catch (e: Exception) { }
+        }
+        return null
+    }
+
     // ======================= Generic CI webhook =======================
-    fun customBuild(ctx: Context, filesJson: String, maxWaitSec: Int = 300): String {
+    private fun customBuildOnce(ctx: Context, filesJson: String, maxWaitSec: Int = 300): String {
         val url = Prefs.getCiUrl(ctx)
         if (url.isEmpty()) return "لم يُضبط رابط CI المخصص (Webhook). أضفه من الإعدادات — أي منصة تقبل JSON وترجع رابط APK."
         var files: JSONArray
@@ -459,6 +528,7 @@ build_apk:
         files = sanitizeFiles(files)
         val tok = Prefs.getCiToken(ctx) ?: ""
         return try {
+            val startMs = System.currentTimeMillis()
             val body = JSONObject().put("platform", "android").put("build", "assembleDebug").put("files", files).toString()
             val c = (URL(url).openConnection() as HttpURLConnection)
             c.requestMethod = "POST"; c.connectTimeout = 20000; c.readTimeout = maxWaitSec * 1000
@@ -469,6 +539,11 @@ build_apk:
             val code = c.responseCode
             val txt = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
             c.disconnect()
+            if (code == 524 || code == 504 || code == 502) {
+                val rec = recoverFromReleases(ctx, startMs)
+                if (rec != null) return rec
+                return "انتهت مهلة البوابة (HTTP $code) والبناء قد يكون نجح. اضبط owner/repo في الإعدادات (GitHub) لأجده تلقائيًا، أو انتظر دقيقة ثم أعد المحاولة."
+            }
             if (code !in 200..299) return "رفض الـ CI المخصص الطلب (HTTP $code): ${txt.take(200)}"
             var apkUrl = ""
             try {
@@ -485,5 +560,25 @@ build_apk:
             Prefs.clearProjectFiles(ctx)
             "✅ بنى الـ CI المخصص التطبيق! حُفظ في $path (${bytes.size / 1024} كيلوبايت). اضغط «⬇️ تثبيت»."
         } catch (e: Exception) { "فشل الاتصال بالـ CI المخصص: ${e.message}" }
+    }
+
+    // Root fallback: if the model-generated project fails to build, retry once with the built-in verified template.
+    fun customBuild(ctx: Context, filesJson: String, maxWaitSec: Int = 300): String {
+        val first = customBuildOnce(ctx, filesJson, maxWaitSec)
+        if (first.startsWith("✅")) return first
+        val buildFailed = first.contains("Build failed") || first.contains("HTTP 500") ||
+            first.contains("لم يحتوِ رابط APK") || first.contains("فشل تنزيل") ||
+            first.contains("HTTP 400") || first.contains("HTTP 422") || first.contains("HTTP 409")
+        if (!buildFailed) return first
+        Debug.log(ctx, "CI", "generated project failed to build → retry with built-in template")
+        Prefs.clearProjectFiles(ctx)
+        val tpl = Templates.webhookNotes()
+        for (i in 0 until tpl.length()) {
+            val f = tpl.optJSONObject(i) ?: continue
+            Prefs.addProjectFile(ctx, f.optString("path"), f.optString("content"))
+        }
+        val second = customBuildOnce(ctx, "", maxWaitSec)
+        return if (second.startsWith("✅")) second + "\n(استُخدم القالب المدمج بعد فشل بناء ملفات النموذج)"
+        else second
     }
 }
